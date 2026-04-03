@@ -19,7 +19,12 @@ export default function ZoneEditor({ roomId, zones, onClose }: Props) {
     // 기존 구역 삭제 후 재삽입
     await supabase.from('zones').delete().eq('room_id', roomId)
     await supabase.from('zones').insert(
-      names.filter((n) => n.trim()).map((name, i) => ({ room_id: roomId, name: name.trim(), order: i }))
+      names.filter((n) => n.trim()).map((name, i) => ({
+        room_id: roomId,
+        name: name.trim(),
+        order: i,
+        is_restricted: name.trim().includes('밀대'),
+      }))
     )
     setSaving(false)
     onClose()

@@ -18,6 +18,7 @@ export interface Participant {
   is_host: boolean
   joined_at: string
   slot: number | null
+  gender: 'male' | 'female' | null
 }
 
 export interface Zone {
@@ -26,6 +27,7 @@ export interface Zone {
   name: string
   order: number
   created_at: string
+  is_restricted: boolean
 }
 
 export interface Assignment {

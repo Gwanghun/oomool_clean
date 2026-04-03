@@ -8,9 +8,11 @@ interface Props {
   participants: Participant[]
   zones: Zone[]
   assignments: Assignment[]
+  isHost?: boolean
+  onReset?: () => void
 }
 
-export default function ResultScreen({ participants, zones, assignments }: Props) {
+export default function ResultScreen({ participants, zones, assignments, isHost, onReset }: Props) {
   const resultRef = useRef<HTMLDivElement>(null)
 
   const rows = assignments.map((a) => ({
@@ -72,6 +74,15 @@ export default function ResultScreen({ participants, zones, assignments }: Props
       >
         결과 복사하기 📋
       </button>
+
+      {isHost && onReset && (
+        <button
+          onClick={onReset}
+          className="w-full bg-red-600/20 hover:bg-red-600/40 border border-red-500/30 hover:border-red-500/60 text-red-300 font-medium py-3 rounded-xl transition text-sm"
+        >
+          다시하기 🔄
+        </button>
+      )}
     </div>
   )
 }

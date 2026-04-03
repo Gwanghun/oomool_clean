@@ -19,6 +19,7 @@ create table participants (
   nickname text not null,
   avatar_color text not null default '#6366f1',
   is_host boolean not null default false,
+  gender text,                           -- 'male' | 'female' | null
   joined_at timestamptz default now()
 );
 
@@ -28,6 +29,7 @@ create table zones (
   room_id uuid references rooms(id) on delete cascade not null,
   name text not null,
   "order" int not null,
+  is_restricted boolean not null default false,  -- true: 남성 배정 제외 (밀대 계열)
   created_at timestamptz default now()
 );
 
@@ -46,6 +48,12 @@ create table assignments (
 alter publication supabase_realtime add table rooms;
 alter publication supabase_realtime add table participants;
 alter publication supabase_realtime add table assignments;
+
+-- Realtime filter(room_id=eq.xxx)가 작동하려면 FULL이 필수
+-- DEFAULT(d)이면 필터 구독이 이벤트를 아예 수신하지 못함
+alter table rooms replica identity full;
+alter table participants replica identity full;
+alter table assignments replica identity full;
 
 -- RLS 비활성화 (사내 툴이므로 단순화)
 alter table rooms disable row level security;

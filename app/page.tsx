@@ -8,6 +8,7 @@ export default function HomePage() {
   const router = useRouter()
   const [tab, setTab] = useState<'create' | 'join'>('create')
   const [nickname, setNickname] = useState('')
+  const [gender, setGender] = useState<'male' | 'female' | null>(null)
   const [code, setCode] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -33,12 +34,13 @@ export default function HomePage() {
 
   async function handleCreate() {
     if (!nickname.trim()) return setError('닉네임을 입력해주세요.')
+    if (!gender) return setError('성별을 선택해주세요.')
     const validZones = zones.map(z => z.trim()).filter(Boolean)
     if (validZones.length === 0) return setError('청소 구역을 하나 이상 입력해주세요.')
     setLoading(true)
     setError('')
     try {
-      const { room, participant } = await createRoom(nickname.trim(), validZones)
+      const { room, participant } = await createRoom(nickname.trim(), gender, validZones)
       sessionStorage.setItem('participantId', participant.id)
       sessionStorage.setItem('nickname', participant.nickname)
       router.push(`/room/${room.code}`)
@@ -51,11 +53,12 @@ export default function HomePage() {
 
   async function handleJoin() {
     if (!nickname.trim()) return setError('닉네임을 입력해주세요.')
+    if (!gender) return setError('성별을 선택해주세요.')
     if (!code.trim()) return setError('입장 코드를 입력해주세요.')
     setLoading(true)
     setError('')
     try {
-      const { room, participant } = await joinRoom(code.trim(), nickname.trim())
+      const { room, participant } = await joinRoom(code.trim(), nickname.trim(), gender)
       sessionStorage.setItem('participantId', participant.id)
       sessionStorage.setItem('nickname', participant.nickname)
       router.push(`/room/${room.code}`)
@@ -105,6 +108,32 @@ export default function HomePage() {
               maxLength={10}
               className="w-full bg-white/10 border border-white/20 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-indigo-500 transition"
             />
+          </div>
+
+          {/* 성별 선택 */}
+          <div>
+            <label className="text-xs text-gray-400 mb-1 block">
+              성별
+              <span className="ml-1.5 text-gray-600 text-xs">(남성은 밀대 배정에서 제외됩니다)</span>
+            </label>
+            <div className="flex gap-2">
+              {(['female', 'male'] as const).map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  onClick={() => setGender(g)}
+                  className={`flex-1 py-2.5 rounded-xl text-sm font-medium transition-all border ${
+                    gender === g
+                      ? g === 'female'
+                        ? 'bg-pink-600/80 border-pink-400 text-white'
+                        : 'bg-blue-600/80 border-blue-400 text-white'
+                      : 'bg-white/5 border-white/15 text-gray-400 hover:text-white hover:border-white/30'
+                  }`}
+                >
+                  {g === 'female' ? '여성' : '남성'}
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* 입장 코드 */}

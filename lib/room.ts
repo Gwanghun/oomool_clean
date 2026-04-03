@@ -18,9 +18,37 @@ export const DEFAULT_ZONES = [
   '창틀 및 책장', '정문 유리 및 회의실 유리 닦기', '탕비실',
 ]
 
+/** 겹치지 않는 색상 팔레트 (14색) */
+const COLOR_PALETTE = [
+  '#6366f1', '#f59e0b', '#10b981', '#ef4444',
+  '#3b82f6', '#8b5cf6', '#ec4899', '#14b8a6',
+  '#f97316', '#84cc16', '#06b6d4', '#a855f7',
+  '#f43f5e', '#22c55e',
+]
+
+/** 방에서 아직 사용되지 않은 색상 반환 */
+async function pickColor(roomId: string): Promise<string> {
+  const { data } = await supabase
+    .from('participants')
+    .select('avatar_color')
+    .eq('room_id', roomId)
+
+  const used = new Set((data ?? []).map((p) => p.avatar_color))
+  const available = COLOR_PALETTE.filter((c) => !used.has(c))
+  if (available.length > 0) return available[0]
+  // 팔레트 소진(14명 초과) 시 순환
+  return COLOR_PALETTE[(data?.length ?? 0) % COLOR_PALETTE.length]
+}
+
+/** 구역 이름으로 제한 구역 여부 판단 (밀대 계열) */
+function isRestrictedZone(name: string): boolean {
+  return name.includes('밀대')
+}
+
 /** 방 생성 */
 export async function createRoom(
   hostNickname: string,
+  gender: 'male' | 'female',
   customZones?: string[]
 ): Promise<{ room: Room; participant: Participant }> {
   const code = generateCode()
@@ -34,9 +62,11 @@ export async function createRoom(
 
   if (roomError) throw roomError
 
+  const color = await pickColor(room.id)
+
   const { data: participant, error: partError } = await supabase
     .from('participants')
-    .insert({ room_id: room.id, nickname: hostNickname, avatar_color: randomColor(), is_host: true })
+    .insert({ room_id: room.id, nickname: hostNickname, avatar_color: color, is_host: true, gender })
     .select()
     .single()
 
@@ -44,7 +74,12 @@ export async function createRoom(
 
   const zoneNames = customZones ?? DEFAULT_ZONES
   await supabase.from('zones').insert(
-    zoneNames.map((name, i) => ({ room_id: room.id, name, order: i }))
+    zoneNames.map((name, i) => ({
+      room_id: room.id,
+      name,
+      order: i,
+      is_restricted: isRestrictedZone(name),
+    }))
   )
 
   return { room, participant }
@@ -53,7 +88,8 @@ export async function createRoom(
 /** 코드로 방 입장 */
 export async function joinRoom(
   code: string,
-  nickname: string
+  nickname: string,
+  gender: 'male' | 'female'
 ): Promise<{ room: Room; participant: Participant }> {
   const { data: room, error: roomError } = await supabase
     .from('rooms')
@@ -74,9 +110,11 @@ export async function joinRoom(
 
   if (existing) throw new Error('이미 사용 중인 닉네임입니다.')
 
+  const color = await pickColor(room.id)
+
   const { data: participant, error: partError } = await supabase
     .from('participants')
-    .insert({ room_id: room.id, nickname, avatar_color: randomColor(), is_host: false })
+    .insert({ room_id: room.id, nickname, avatar_color: color, is_host: false, gender })
     .select()
     .single()
 
@@ -128,7 +166,7 @@ export async function startGame(roomId: string): Promise<void> {
     .eq('id', roomId)
 }
 
-/** 결과 저장 */
+/** 결과 저장 — 남성 참여자는 제한 구역(밀대) 배정 제외 */
 export async function saveAssignments(
   roomId: string,
   participants: Participant[],
@@ -144,7 +182,30 @@ export async function saveAssignments(
 
   // 슬롯 순서로 정렬 (사다리 열 순서와 일치)
   const sorted = [...participants].sort((a, b) => (a.slot ?? 99) - (b.slot ?? 99))
-  const result: number[] = room.ladder_data.result
+  const result: number[] = [...room.ladder_data.result]
+
+  // 성별 제약: 남성 → 제한 구역 배정 제외
+  const restrictedZoneIdxs = new Set(
+    zones.map((z, i) => (z.is_restricted ? i : -1)).filter(i => i >= 0)
+  )
+
+  if (restrictedZoneIdxs.size > 0) {
+    // 남성이 제한 구역에 배정됐을 때 여성과 swap
+    const femaleNonRestricted = sorted
+      .map((p, i) => ({ i, gender: p.gender }))
+      .filter(({ i, gender }) => gender !== 'male' && !restrictedZoneIdxs.has(result[i]))
+
+    for (let i = 0; i < sorted.length; i++) {
+      if (sorted[i].gender === 'male' && restrictedZoneIdxs.has(result[i])) {
+        const candidate = femaleNonRestricted.pop()
+        if (candidate) {
+          ;[result[i], result[candidate.i]] = [result[candidate.i], result[i]]
+        }
+        // candidate가 없으면(여성 수 부족) 어쩔 수 없이 그대로 배정
+      }
+    }
+  }
+
   const inserts = sorted.map((p, i) => ({
     room_id: roomId,
     participant_id: p.id,
@@ -161,9 +222,4 @@ export async function saveAssignments(
   await supabase.from('rooms').update({ status: 'done' }).eq('id', roomId)
 
   return data
-}
-
-const COLORS = ['#6366f1', '#f59e0b', '#10b981', '#ef4444', '#3b82f6', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316']
-function randomColor(): string {
-  return COLORS[Math.floor(Math.random() * COLORS.length)]
 }

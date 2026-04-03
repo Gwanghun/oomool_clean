@@ -75,6 +75,14 @@ export default function RoomPage() {
     }
   }, [room?.status, animationStarted])
 
+  // 방이 waiting으로 돌아오면(다시하기) 로컬 state 초기화
+  useEffect(() => {
+    if (room?.status === 'waiting') {
+      setAnimationStarted(false)
+      setRevealResults(false)
+    }
+  }, [room?.status])
+
   // Realtime 구독 — room.id가 확정된 후에만 생성
   useEffect(() => {
     if (!room?.id) return
@@ -111,6 +119,16 @@ export default function RoomPage() {
   async function handleStart() {
     if (!room) return
     await startGame(room.id)
+  }
+
+  async function handleReset() {
+    if (!room) return
+    // 배정 결과 삭제
+    await supabase.from('assignments').delete().eq('room_id', room.id)
+    // 참여자 슬롯 초기화
+    await supabase.from('participants').update({ slot: null }).eq('room_id', room.id)
+    // 방 상태 초기화
+    await supabase.from('rooms').update({ status: 'waiting', ladder_data: null }).eq('id', room.id)
   }
 
   async function handleSaveAssignments() {
@@ -400,6 +418,8 @@ export default function RoomPage() {
           participants={participants}
           zones={zones}
           assignments={assignments}
+          isHost={isHost}
+          onReset={handleReset}
         />
       )}
 
